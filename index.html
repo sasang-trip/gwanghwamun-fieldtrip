@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>2027 사상고 수학여행 광화문 이과 코스 (A안 메인 / B안 보류)</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif; }
+
+    .controls {
+      position: absolute;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: flex;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 8px 12px;
+      border-radius: 999px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+      white-space: nowrap;
+    }
+    .btn {
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #1f2937;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover { background: #f3f4f6; }
+    .btn.active.both { background: #111827; color: #fff; border-color: #111827; }
+    .btn.active.planA { background: #2563eb; color: #fff; border-color: #2563eb; }
+    .btn.active.planB { background: #6b7280; color: #fff; border-color: #6b7280; }
+
+    .status-banner {
+      position: absolute;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 999;
+      background: rgba(254, 242, 242, 0.96);
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      padding: 6px 14px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+      display: none;
+      white-space: nowrap;
+    }
+
+    .legend {
+      position: absolute;
+      bottom: 18px;
+      left: 14px;
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.96);
+      padding: 11px 14px;
+      border-radius: 12px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+      font-size: 12px;
+      line-height: 1.7;
+      color: #374151;
+      max-width: 360px;
+    }
+    .legend-row { display: flex; align-items: center; gap: 8px; }
+    .line-a { width: 22px; height: 4px; background: #2563eb; border-radius: 2px; flex-shrink: 0; }
+    .line-b { width: 22px; height: 0; border-top: 4px dashed #6b7280; flex-shrink: 0; }
+    .line-c { width: 22px; height: 4px; background: #7c3aed; border-radius: 2px; flex-shrink: 0; }
+
+    .marker-pin {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2.5px solid #fff;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+    }
+    .pin-a { background: #2563eb; }
+    .pin-b { background: #6b7280; }
+    .pin-common { background: #7c3aed; }
+
+    .seg-badge {
+      color: #fff;
+      font-weight: 800;
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1.5px solid #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+      white-space: nowrap;
+    }
+    .seg-a { background: #2563eb; }
+    .seg-b { background: #6b7280; }
+    .seg-c { background: #7c3aed; }
+
+    .leaflet-popup-content-wrapper { border-radius: 12px; box-shadow: 0 6px 20px rgba(0,0,0,0.18); }
+    .leaflet-popup-content { margin: 12px 14px; font-size: 13px; line-height: 1.5; max-width: 285px; }
+    .pop-title { font-size: 15px; font-weight: 800; margin-bottom: 4px; color: #111827; }
+    .pop-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      margin-bottom: 6px;
+      color: #fff;
+    }
+    .badge-a { background: #2563eb; }
+    .badge-b { background: #6b7280; }
+    .badge-c { background: #7c3aed; }
+    .pop-row { margin-top: 5px; }
+    .pop-label { font-weight: 700; color: #1f2937; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <div class="controls">
+    <button class="btn active planA" onclick="setMode('A', this)">A안 (메인)</button>
+    <button class="btn" onclick="setMode('B', this)">B안 (보류)</button>
+    <button class="btn" onclick="setMode('both', this)">함께 보기</button>
+  </div>
+
+  <div id="holdBanner" class="status-banner">
+    ※ B안 보류 사유: 1번(국립고궁박물관)과 식당·2번(SKT타워 티움)과의 거리가 너무 멂
+  </div>
+
+  <div class="legend">
+    <div class="legend-row"><span class="line-a"></span> <b>A안 (메인)</b>: A1 → A2 → A3 (총 도보 약 26분)</div>
+    <div class="legend-row"><span class="line-b"></span> <b>B안 (보류)</b>: 1번 ↔ 식당/2번 거리 과다</div>
+    <div class="legend-row"><span class="line-c"></span> <b>공통 마지막</b>: 하이커 그라운드 → 청계광장 (약 6분)</div>
+    <div style="margin-top:4px; color:#6b7280;">※ 번호 배지·선·핀을 누르면 말풍선 설명이 뜹니다.</div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map("map", { zoomControl: true }).setView([37.5712, 126.9805], 16);
+
+    L.tileLayer("https://tiles.osm.kr/hot/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap 기여자"
+    }).addTo(map);
+
+    const groupA = L.layerGroup().addTo(map);
+    const groupB = L.layerGroup();
+    const groupCommon = L.layerGroup().addTo(map);
+
+    function makeIcon(label, cls, size = [28, 28]) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="marker-pin ${cls}">${label}</div>`,
+        iconSize: size,
+        iconAnchor: [size[0] / 2, size[1] / 2],
+        popupAnchor: [0, -14]
+      });
+    }
+
+    function makeSegIcon(label, cls) {
+      return L.divIcon({
+        className: "",
+        html: `<div class="seg-badge ${cls}">${label}</div>`,
+        iconSize: [34, 20],
+        iconAnchor: [17, 10],
+        popupAnchor: [0, -10]
+      });
+    }
+
+    function popupHtml({ title, badge, badgeCls, time, note, science }) {
+      const scienceRow = science
+        ? `<div class="pop-row"><span class="pop-label">🔬 이과 연계:</span> ${science}</div>`
+        : "";
+      return `
+        <div>
+          <span class="pop-badge ${badgeCls}">${badge}</span>
+          <div class="pop-title">${title}</div>
+          <div class="pop-row"><span class="pop-label">⏰ 시간:</span> ${time}</div>
+          <div class="pop-row"><span class="pop-label">📌 특이사항:</span> ${note}</div>
+          ${scienceRow}
+        </div>
+      `;
+    }
+
+    const spots = {
+      palace: {
+        lat: 37.5766, lng: 126.9748,
+        name: "국립고궁박물관",
+        time: "09:30 ~ 11:00 (A안 메인 / B안 보류 공통 1번)",
+        note: "09:30 오픈 맞춰 입장 가능. B안에서는 여기서 식당·SKT타워 티움까지 거리가 너무 멀어 보류 사유가 됨.",
+        science: "자격루(물시계)·앙부일구(해시계)·혼천의의 역학·천문 원리, 유물 보존과학(항온·항습·조명)."
+      },
+      kt: {
+        lat: 37.5721, lng: 126.9779,
+        name: "KT 온마루 (KT 광화문지사)",
+        time: "11:15 ~ 12:20 (A안 메인)",
+        note: "무료 입장, 도슨트 해설은 네이버 사전 예약 필수.",
+        science: "광통신(전반사)·무선통신(전자기파), AI·클라우드·6G 네트워크 지연시간 최소화 기술."
+      },
+      lunchA: {
+        lat: 37.5707, lng: 126.9800,
+        name: "르메이에르 종로타운 (후니도니·광화문미진)",
+        time: "12:25 ~ 13:30 (A안 메인)",
+        note: "같은 건물에 후니도니(B1, 돈까스)와 광화문미진(1층, 메밀·돈까스·보쌈·우동). 편식 있는 친구도 무난하게 식사 가능!"
+      },
+      lunchB: {
+        lat: 37.5685, lng: 126.9835,
+        name: "종각·을지로입구 점심 (진중/한양중식/솥내음)",
+        time: "보류 (B안)",
+        note: "보류 사유: 1번(국립고궁박물관)과 식당·2번(SKT타워 티움)과의 거리가 너무 멂."
+      },
+      tum: {
+        lat: 37.5664, lng: 126.9852,
+        name: "SKT타워 티움 (T.um)",
+        time: "보류 (B안)",
+        note: "보류 사유: 1번(국립고궁박물관)과 거리가 너무 멀며, 100% 사전 예약·승인제라 일정 확정 부담이 큼.",
+        science: "자율주행·UAM·우주관제 센서 융합, AI 제어, VR·홀로그램·생체인증 기술."
+      },
+      hiker: {
+        lat: 37.5686, lng: 126.9818,
+        name: "하이커 그라운드",
+        time: "13:40 ~ 14:50 (공통)",
+        note: "단체 사전예약 권장. 수요일 정상 운영(2~4층 월요일 휴관).",
+        science: "대형 LED(RGB 합성·주사율), 2층 XR 스튜디오 카메라 트래킹·센서 기반 영상 합성."
+      },
+      cheonggye: {
+        lat: 37.5691, lng: 126.9775,
+        name: "청계천 집합장소 (청계광장)",
+        time: "15:00 최종 집합 (공통)",
+        note: "15:00~16:00 전체 공통 '청계천 집합 및 인근 체험' 일정과 연결.",
+        science: "도심 하천 생태계 복원, 열섬 현상 완화, 펌프·유지용수 수자원 공학."
+      }
+    };
+
+    // 공통 마커
+    L.marker([spots.palace.lat, spots.palace.lng], { icon: makeIcon("1", "pin-common") })
+      .bindPopup(popupHtml({ title: spots.palace.name, badge: "시작 (공통 1번)", badgeCls: "badge-c", ...spots.palace }))
+      .addTo(groupCommon);
+
+    L.marker([spots.hiker.lat, spots.hiker.lng], { icon: makeIcon("3", "pin-common") })
+      .bindPopup(popupHtml({ title: spots.hiker.name, badge: "공통 마지막", badgeCls: "badge-c", ...spots.hiker }))
+      .addTo(groupCommon);
+
+    L.marker([spots.cheonggye.lat, spots.cheonggye.lng], { icon: makeIcon("★", "pin-common") })
+      .bindPopup(popupHtml({ title: spots.cheonggye.name, badge: "15:00 집합", badgeCls: "badge-c", ...spots.cheonggye }))
+      .addTo(groupCommon);
+
+    // A안 (메인) 마커
+    L.marker([spots.kt.lat, spots.kt.lng], { icon: makeIcon("2", "pin-a") })
+      .bindPopup(popupHtml({ title: spots.kt.name, badge: "A안 메인", badgeCls: "badge-a", ...spots.kt }))
+      .addTo(groupA);
+
+    L.marker([spots.lunchA.lat, spots.lunchA.lng], { icon: makeIcon("식", "pin-a") })
+      .bindPopup(popupHtml({ title: spots.lunchA.name, badge: "A안 메인 점심", badgeCls: "badge-a", ...spots.lunchA }))
+      .addTo(groupA);
+
+    // B안 (보류) 마커
+    L.marker([spots.lunchB.lat, spots.lunchB.lng], { icon: makeIcon("식", "pin-b") })
+      .bindPopup(popupHtml({ title: spots.lunchB.name, badge: "B안 보류 · 점심", badgeCls: "badge-b", ...spots.lunchB }))
+      .addTo(groupB);
+
+    L.marker([spots.tum.lat, spots.tum.lng], { icon: makeIcon("2", "pin-b") })
+      .bindPopup(popupHtml({ title: spots.tum.name, badge: "B안 보류", badgeCls: "badge-b", ...spots.tum }))
+      .addTo(groupB);
+
+    function drawSegment(coords, targetGroup, options) {
+      const popupContent = `
+        <div>
+          <span class="pop-badge ${options.badgeCls}">${options.label}</span>
+          <div class="pop-title">${options.title}</div>
+          <div class="pop-row"><span class="pop-label">🚶 소요/거리:</span> <b>${options.info}</b></div>
+          ${options.note ? `<div class="pop-row"><span class="pop-label">💡 안내:</span> ${options.note}</div>` : ""}
+        </div>
+      `;
+
+      L.polyline(coords, {
+        color: options.color,
+        weight: options.weight || 4.5,
+        opacity: options.opacity || 0.92,
+        dashArray: options.dashArray || null,
+        interactive: false
+      }).addTo(targetGroup);
+
+      L.polyline(coords, {
+        color: "transparent",
+        weight: 22,
+        opacity: 0
+      }).bindPopup(popupContent).addTo(targetGroup);
+
+      const mid = options.badgePos || coords[Math.floor(coords.length / 2)];
+      L.marker(mid, { icon: makeSegIcon(options.shortLabel, options.segCls) })
+        .bindPopup(popupContent)
+        .addTo(targetGroup);
+    }
+
+    // === A안 (메인) 도보 경로 ===
+    drawSegment([
+      [37.5766, 126.9748],
+      [37.5761, 126.9756],
+      [37.5769, 126.9760],
+      [37.5768, 126.9768],
+      [37.5754, 126.9768],
+      [37.5754, 126.9772],
+      [37.5740, 126.9772],
+      [37.5724, 126.9774],
+      [37.5721, 126.9779]
+    ], groupA, {
+      color: "#2563eb", badgeCls: "badge-a", segCls: "seg-a",
+      shortLabel: "A1", label: "A안(메인) 1번째 도보",
+      title: "국립고궁박물관 → KT 광화문지사(온마루)",
+      info: "약 13분",
+      badgePos: [37.5748, 126.9772],
+      note: "광화문을 지나 세종대로 동쪽 인도로 내려오는 최단 도보 경로."
+    });
+
+    drawSegment([
+      [37.5721, 126.9779],
+      [37.5716, 126.9785],
+      [37.5713, 126.9785],
+      [37.5713, 126.9793],
+      [37.5709, 126.9793],
+      [37.5707, 126.9800]
+    ], groupA, {
+      color: "#2563eb", badgeCls: "badge-a", segCls: "seg-a",
+      shortLabel: "A2", label: "A안(메인) 2번째 도보",
+      title: "KT 온마루 → 르메이에르 종로타운",
+      info: "약 2분",
+      badgePos: [37.5713, 126.9789],
+      note: "KT광화문빌딩 East와 광화문D타워 사이 보행로로 바로 진입."
+    });
+
+    drawSegment([
+      [37.5707, 126.9800],
+      [37.5695, 126.9802],
+      [37.5692, 126.9810],
+      [37.5686, 126.9818]
+    ], groupA, {
+      color: "#2563eb", badgeCls: "badge-a", segCls: "seg-a",
+      shortLabel: "A3", label: "A안(메인) 3번째 도보",
+      title: "르메이에르 종로타운 → 하이커 그라운드",
+      info: "약 5분 (약 350m)",
+      note: "종로1가에서 청계천 방향으로 직진해 광교 건너 도착."
+    });
+
+    // === B안 (보류) 경로 ===
+    drawSegment([
+      [37.5766, 126.9748],
+      [37.5735, 126.9782],
+      [37.5708, 126.9812],
+      [37.5685, 126.9835]
+    ], groupB, {
+      color: "#6b7280", badgeCls: "badge-b", segCls: "seg-b",
+      dashArray: "7 7", opacity: 0.85,
+      shortLabel: "B1", label: "B안(보류) 이동 구간",
+      title: "국립고궁박물관 → 종각·을지로입구 식당",
+      info: "약 1.8km (도보 약 25분+ / 너무 멂)",
+      note: "보류 사유: 1번(국립고궁박물관)과 식당·2번(SKT타워 티움)과의 거리가 너무 멂."
+    });
+
+    drawSegment([
+      [37.5685, 126.9835],
+      [37.5681, 126.9849],
+      [37.5668, 126.9852],
+      [37.5664, 126.9852]
+    ], groupB, {
+      color: "#6b7280", badgeCls: "badge-b", segCls: "seg-b",
+      dashArray: "7 7",
+      shortLabel: "B2", label: "B안(보류) 2번째 도보",
+      title: "점심 식당 → SKT타워 티움",
+      info: "약 5분 (약 340m)",
+      note: "청계천 한빛광장 앞을 지나 을지로7길로 직진."
+    });
+
+    drawSegment([
+      [37.5664, 126.9852],
+      [37.5664, 126.9832],
+      [37.5677, 126.9825],
+      [37.5686, 126.9818]
+    ], groupB, {
+      color: "#6b7280", badgeCls: "badge-b", segCls: "seg-b",
+      dashArray: "7 7",
+      shortLabel: "B3", label: "B안(보류) 3번째 도보",
+      title: "SKT타워 티움 → 하이커 그라운드",
+      info: "약 6~7분 (약 450m)",
+      note: "을지로 → 남대문로 횡단보도로 바로 하이커 그라운드 진입."
+    });
+
+    // === 공통 마지막 구간 (A안·B안 완전히 동일!) ===
+    drawSegment([
+      [37.5686, 126.9818],
+      [37.5689, 126.9815],
+      [37.5689, 126.9795],
+      [37.5688, 126.9792],
+      [37.5691, 126.9775]
+    ], groupCommon, {
+      color: "#7c3aed", badgeCls: "badge-c", segCls: "seg-c",
+      shortLabel: "공통", label: "A안·B안 공통 도보 구간",
+      title: "하이커 그라운드 → 청계광장",
+      info: "약 6분",
+      badgePos: [37.5690, 126.9800],
+      note: "A안과 B안 모두 동일한 청계천 남측 보행로(효령빌딩·무교동사거리 앞)로 이동합니다."
+    });
+
+    function setMode(mode, btn) {
+      document.querySelectorAll(".btn").forEach(b => b.classList.remove("active", "both", "planA", "planB"));
+      const banner = document.getElementById("holdBanner");
+
+      if (mode === "both") {
+        btn.classList.add("active", "both");
+        map.addLayer(groupA);
+        map.addLayer(groupB);
+        banner.style.display = "block";
+        map.fitBounds(L.latLngBounds(Object.values(spots).map(s => [s.lat, s.lng])), { padding: [55, 55] });
+      } else if (mode === "A") {
+        btn.classList.add("active", "planA");
+        map.addLayer(groupA);
+        map.removeLayer(groupB);
+        banner.style.display = "none";
+        const boundsA = L.latLngBounds([
+          [spots.palace.lat, spots.palace.lng],
+          [spots.kt.lat, spots.kt.lng],
+          [spots.lunchA.lat, spots.lunchA.lng],
+          [spots.hiker.lat, spots.hiker.lng],
+          [spots.cheonggye.lat, spots.cheonggye.lng]
+        ]);
+        map.fitBounds(boundsA, { padding: [55, 55] });
+      } else {
+        btn.classList.add("active", "planB");
+        map.removeLayer(groupA);
+        map.addLayer(groupB);
+        banner.style.display = "block";
+        const boundsB = L.latLngBounds([
+          [spots.palace.lat, spots.palace.lng],
+          [spots.lunchB.lat, spots.lunchB.lng],
+          [spots.tum.lat, spots.tum.lng],
+          [spots.hiker.lat, spots.hiker.lng],
+          [spots.cheonggye.lat, spots.cheonggye.lng]
+        ]);
+        map.fitBounds(boundsB, { padding: [55, 55] });
+      }
+    }
+
+    // 처음 열었을 때 A안(메인)이 바로 보이도록 설정
+    const initBoundsA = L.latLngBounds([
+      [spots.palace.lat, spots.palace.lng],
+      [spots.kt.lat, spots.kt.lng],
+      [spots.lunchA.lat, spots.lunchA.lng],
+      [spots.hiker.lat, spots.hiker.lng],
+      [spots.cheonggye.lat, spots.cheonggye.lng]
+    ]);
+    map.fitBounds(initBoundsA, { padding: [55, 55] });
+  </script>
+</body>
+</html>
